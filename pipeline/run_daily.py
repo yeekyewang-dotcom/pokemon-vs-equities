@@ -104,7 +104,7 @@ def main(root=".", src=live, today=None):
     stats = {r["portfolio"]: {"costs": r["costs"], "tax": r["tax_due"], "trades": sum(d["portfolio"] == r["portfolio"] and d["action"] in ("BUY", "SELL") for d in decs)} for r in snaps if r["date"] == today}
     hold = {NAMES[k]: [{"asset": a, "market": q["mkt"], "qty": q["qty"], "cost": q["cost"], "value": q["qty"] * lp[a], "alloc": q["qty"] * lp[a] / pf[k].gross(lp)} for a, q in pf[k].pos.items()] for k in ("pokemon", "equity")}
     files = [P(f) for f in ("prices", "signals", "decisions", "snapshots", "gaps")]
-    json.dump({"meta": {"last_refresh": now.isoformat(), "date": today, "fx_usd_gbp": fx, "fx_date": fxd, "frozen": cfg["frozen"], "config_hash": h[:12], "chain_ok": all(store.verify(f + ".jsonl") for f in files), "start": st["start"], "capital": cap, "omitted_nonfinite_snapshots": omitted_nonfinite},
+    json.dump(_json_safe({"meta": {"last_refresh": now.isoformat(), "date": today, "fx_usd_gbp": fx, "fx_date": fxd, "frozen": cfg["frozen"], "config_hash": h[:12], "chain_ok": all(store.verify(f + ".jsonl") for f in files), "start": st["start"], "capital": cap, "omitted_nonfinite_snapshots": omitted_nonfinite},
                "series": series, "stats": stats, "holdings": hold, "signals": [r for r in store.read(P("signals.jsonl")) if r["date"] == today], "orders": st["pending"], "executed": [d for d in decs if d["date"] == today], "gaps": gaps},
               open(f"{root}/docs/data.json", "w"), allow_nan=False)
     print("done", today, "gaps:", len(gaps))
