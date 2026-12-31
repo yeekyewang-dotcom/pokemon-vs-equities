@@ -38,3 +38,12 @@ def test_daily_loop_runs_and_is_idempotent(tmp_path):
     out = json.load(open(tmp_path / "docs" / "data.json"))
     assert out["meta"]["chain_ok"] and len(out["series"]["Equity algo"]) == 30 and abs(out["series"]["Equity algo"][0]["net"] - 10000) < 1
     assert all(abs(s[0]["net"] - 10000) < 1 for n, s in out["series"].items() if "algo" in n)
+
+
+def test_dashboard_json_export_sanitises_non_finite_values():
+    from pipeline.run_daily import _json_safe
+    import math
+    value = {"valid": 12.5, "nested": [float("nan"), float("inf"), -float("inf"), {"x": 3.0}]}
+    safe = _json_safe(value)
+    assert safe == {"valid": 12.5, "nested": [None, None, None, {"x": 3.0}]}
+    json.dumps(safe, allow_nan=False)

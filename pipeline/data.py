@@ -27,7 +27,15 @@ def _equity_history_inner(t):
     try:
         import yfinance as yf
         h = yf.Ticker(t).history(period="2y")
-        return [(i.strftime("%Y-%m-%d"), float(r.Close), float(r.Volume)) for i, r in h.iterrows()]
+        out = []
+        for i, r in h.iterrows():
+            try:
+                close, volume = float(r.Close), float(r.Volume)
+                if math.isfinite(close) and close > 0 and math.isfinite(volume) and volume >= 0:
+                    out.append((i.strftime("%Y-%m-%d"), close, volume))
+            except (TypeError, ValueError):
+                continue
+        return out
     except Exception: return []
 def equity_history(t):  # ascending [(date, close, volume)] -- hard-capped at 15s total, Stooq + yfinance fallback combined
     try: return _bounded(lambda: _equity_history_inner(t), 15)
