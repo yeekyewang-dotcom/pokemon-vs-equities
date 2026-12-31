@@ -5,6 +5,13 @@ from pipeline import data as live, store, strategy
 from pipeline.portfolio import Portfolio
 
 NAMES = {"pokemon": "Pokémon algo (raw)", "equity": "Equity algo", "bh_card": "Pokémon buy & hold", "bh_equity": "Equity buy & hold"}
+
+def _json_safe(value):
+    """Convert non-finite floats to null so exports always remain standards-compliant JSON."""
+    if isinstance(value, float) and not math.isfinite(value): return None
+    if isinstance(value, dict): return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, list): return [_json_safe(v) for v in value]
+    return value
 tax_year = lambda d: int(d[:4]) - (d[5:] < "04-06")
 
 def main(root=".", src=live, today=None):
@@ -87,13 +94,19 @@ def main(root=".", src=live, today=None):
     st["pf"] = {k: p.dump() for k, p in pf.items()}; json.dump(st, open(sp, "w"))
     # 4) export for the website
     snaps, decs = store.read(P("snapshots.jsonl")), store.read(P("decisions.jsonl")); series = {}
-    for r in snaps: series.setdefault(r["portfolio"], []).append({k: r[k] for k in ("date", "gross", "net", "post_tax")})
+    omitted_nonfinite = 0
+    for r in snaps:
+        row = {k: r[k] for k in ("date", "gross", "net", "post_tax")}
+        if not all(isinstance(row[k], (int, float)) and math.isfinite(row[k]) for k in ("gross", "net", "post_tax")):
+            omitted_nonfinite += 1
+            continue
+        series.setdefault(r["portfolio"], []).append(row)
     stats = {r["portfolio"]: {"costs": r["costs"], "tax": r["tax_due"], "trades": sum(d["portfolio"] == r["portfolio"] and d["action"] in ("BUY", "SELL") for d in decs)} for r in snaps if r["date"] == today}
     hold = {NAMES[k]: [{"asset": a, "market": q["mkt"], "qty": q["qty"], "cost": q["cost"], "value": q["qty"] * lp[a], "alloc": q["qty"] * lp[a] / pf[k].gross(lp)} for a, q in pf[k].pos.items()] for k in ("pokemon", "equity")}
     files = [P(f) for f in ("prices", "signals", "decisions", "snapshots", "gaps")]
-    json.dump({"meta": {"last_refresh": now.isoformat(), "date": today, "fx_usd_gbp": fx, "fx_date": fxd, "frozen": cfg["frozen"], "config_hash": h[:12], "chain_ok": all(store.verify(f + ".jsonl") for f in files), "start": st["start"], "capital": cap},
+    json.dump({"meta": {"last_refresh": now.isoformat(), "date": today, "fx_usd_gbp": fx, "fx_date": fxd, "frozen": cfg["frozen"], "config_hash": h[:12], "chain_ok": all(store.verify(f + ".jsonl") for f in files), "start": st["start"], "capital": cap, "omitted_nonfinite_snapshots": omitted_nonfinite},
                "series": series, "stats": stats, "holdings": hold, "signals": [r for r in store.read(P("signals.jsonl")) if r["date"] == today], "orders": st["pending"], "executed": [d for d in decs if d["date"] == today], "gaps": gaps},
-              open(f"{root}/docs/data.json", "w"))
+              open(f"{root}/docs/data.json", "w"), allow_nan=False)
     print("done", today, "gaps:", len(gaps))
 
 if __name__ == "__main__": main()
